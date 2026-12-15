@@ -3,5 +3,9 @@
   "name": "diagramtik-mcp",
   "main": "src/index.ts",
   "compatibility_date": "2026-12-14",
-  "compatibility_flags": ["nodejs_compat"]
+  "compatibility_flags": ["nodejs_compat"],
+  "durable_objects": {
+    "bindings": [{ "name": "LIVE_SESSIONS", "class_name": "LiveSession" }]
+  },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["LiveSession"] }]
 }

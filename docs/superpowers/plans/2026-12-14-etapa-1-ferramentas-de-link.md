@@ -50,7 +50,7 @@ Casos que a spec não cita, mas que vão aparecer com uso real:
 
 ---
 
-### Tarefa 1: Projeto base + codec de link
+### Task 1: Projeto base + codec de link
 
 **Arquivos:**
 - Criar: `package.json`, `tsconfig.json`, `wrangler.jsonc`, `vitest.config.ts`, `.gitignore`
@@ -122,7 +122,7 @@ git commit -m "feat: cria o projeto e o codec de links compatível com o Diagram
 
 ---
 
-### Tarefa 2: Catálogo de sintaxe
+### Task 2: Catálogo de sintaxe
 
 **Arquivos:**
 - Criar: `src/syntax/catalog.ts`
@@ -164,7 +164,7 @@ git commit -m "feat: adiciona o catálogo de sintaxe dos tipos de diagrama"
 
 ---
 
-### Tarefa 3: Handlers das ferramentas + servidor MCP
+### Task 3: Handlers das ferramentas + servidor MCP
 
 **Arquivos:**
 - Criar: `src/tools/handlers.ts`, `src/server.ts`
@@ -226,7 +226,7 @@ git commit -m "feat: adiciona as ferramentas MCP de criar e ler diagramas por li
 
 ---
 
-### Tarefa 4: Worker, verificação local, README e deploy
+### Task 4: Worker, verificação local, README e deploy
 
 **Arquivos:**
 - Criar: `src/index.ts`, `README.md`, `LICENSE`

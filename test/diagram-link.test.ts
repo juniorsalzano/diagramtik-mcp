@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import {
   DEFAULT_MERMAID_CONFIG,
+  DIAGRAMTIK_URL,
+  MAX_LINK_LENGTH,
   DiagramLinkError,
   buildDiagramUrls,
   createState,
@@ -83,5 +85,18 @@ describe("diagram-link", () => {
       DiagramLinkError,
     );
     expect(decodeState("pako:%%%")).toBeNull();
+  });
+});
+
+describe("diagram-link size limits", () => {
+  it("rejects links whose diagram inflates past the limit", () => {
+    const bomb = `${DIAGRAMTIK_URL}/edit#${encodeState(createState("A".repeat(2_000_000)))}`;
+    expect(bomb.length).toBeLessThan(10_000);
+    expect(() => parseDiagramUrl(bomb)).toThrow(/larger than 50 KB/);
+  });
+
+  it("rejects very long links before decoding them", () => {
+    const longLink = `${DIAGRAMTIK_URL}/edit#pako:${"A".repeat(MAX_LINK_LENGTH)}`;
+    expect(() => parseDiagramUrl(longLink)).toThrow(/too long/);
   });
 });

@@ -1,6 +1,7 @@
 import {
   DiagramLinkError,
   MAX_CODE_BYTES,
+  MAX_CONFIG_BYTES,
   buildDiagramUrls,
   createState,
   parseDiagramUrl,
@@ -34,6 +35,9 @@ export function createDiagram(input: { code: string; config?: string }): ToolRes
   }
   if (new TextEncoder().encode(input.code).length > MAX_CODE_BYTES) {
     return error("The Mermaid code is larger than 50 KB. Split it into smaller diagrams.");
+  }
+  if (input.config !== undefined && new TextEncoder().encode(input.config).length > MAX_CONFIG_BYTES) {
+    return error("The config is larger than 8 KB. Send only the Mermaid options you need.");
   }
   if (input.config !== undefined && !isJsonObject(input.config)) {
     return error('The config must be a JSON object, for example {"theme": "dark"}.');

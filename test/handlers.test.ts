@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildDiagramUrls, createState, parseDiagramUrl } from "../src/diagram-link";
+import { buildDiagramUrls, createState, encodeState, parseDiagramUrl } from "../src/diagram-link";
 import { DIAGRAM_TYPES, findDiagramType } from "../src/syntax/catalog";
 import { createDiagram, getSyntax, listDiagramTypes, readDiagram } from "../src/tools/handlers";
 
@@ -77,5 +77,21 @@ describe("getSyntax", () => {
     const result = getSyntax({ type: "flow" });
     expect(result.isError).toBe(true);
     expect(textOf(result)).toContain("flowchart");
+  });
+});
+
+describe("size limits in tools", () => {
+  it("readDiagram reports a link whose diagram is too large", () => {
+    const bomb = `https://diagramtik.vercel.app/edit#${encodeState(createState("A".repeat(2_000_000)))}`;
+    const result = readDiagram({ url: bomb });
+    expect(result.isError).toBe(true);
+    expect(textOf(result)).toContain("50 KB");
+  });
+
+  it("createDiagram rejects a config over 8 KB", () => {
+    const config = JSON.stringify({ theme: "dark", padding: "x".repeat(9000) });
+    const result = createDiagram({ code: CODE, config });
+    expect(result.isError).toBe(true);
+    expect(textOf(result)).toContain("8 KB");
   });
 });

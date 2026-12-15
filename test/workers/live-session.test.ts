@@ -1,4 +1,4 @@
-import { runDurableObjectAlarm } from "cloudflare:test";
+import { runDurableObjectAlarm, runInDurableObject } from "cloudflare:test";
 import { env, exports } from "cloudflare:workers";
 import { describe, expect, it } from "vitest";
 import { generateSessionId, type ServerMessage } from "../../src/live/protocol";
@@ -116,6 +116,37 @@ describe("LiveSession", () => {
     expect(watcher.messages[1]).toEqual({ type: "snapshot", code: "flowchart TD\n C", config: "{}", source: "user" });
     expect(await stub.read()).toMatchObject({ code: "flowchart TD\n C", lastEditBy: "user", browserConnected: true });
     expect(editor.messages).toHaveLength(1);
+  });
+
+  it("browser disconnect is reflected in read", async () => {
+    const { id, stub } = await startedSession();
+    const connection = await connect(id);
+    await waitFor(() => connection.messages.length === 1);
+    expect((await stub.read())?.browserConnected).toBe(true);
+
+    connection.socket.close(1000, "done");
+    await connection.closeCode;
+    let browserConnected = true;
+    for (let attempt = 0; attempt < 100 && browserConnected; attempt++) {
+      browserConnected = (await stub.read())?.browserConnected ?? true;
+      if (browserConnected) await new Promise((resolve) => setTimeout(resolve, 10));
+    }
+    expect(browserConnected).toBe(false);
+  });
+
+  it("browser edit after the session expired ends with not_found", async () => {
+    const { id, stub } = await startedSession();
+    const connection = await connect(id);
+    await waitFor(() => connection.messages.length === 1);
+    await stub.update({ code: "flowchart TD\n B" });
+    await waitFor(() => connection.messages.length === 2);
+    await runInDurableObject(stub, (_instance, state) => state.storage.deleteAll());
+
+    connection.socket.send(JSON.stringify({ type: "edit", code: "flowchart TD\n C", config: "{}" }));
+
+    expect(await connection.closeCode).toBe(4404);
+    expect(connection.messages[2]).toEqual({ type: "ended", reason: "not_found" });
+    expect(await stub.read()).toBeNull();
   });
 
   it("invalid browser messages keep the session unchanged", async () => {

@@ -82,6 +82,14 @@ export class LiveSession extends DurableObject<Env> {
     }
   }
 
+  webSocketClose(socket: WebSocket, code: number, reason: string): void {
+    try {
+      socket.close(code, reason);
+    } catch {
+      // Already closed: the runtime may have answered the close handshake itself.
+    }
+  }
+
   async alarm(): Promise<void> {
     for (const socket of this.ctx.getWebSockets()) endSession(socket, "expired");
     await this.ctx.storage.deleteAll();

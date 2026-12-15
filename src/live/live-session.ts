@@ -35,9 +35,8 @@ export class LiveSession extends DurableObject<Env> {
     if (!this.agentUpdates.tryConsume()) return { status: "rate_limited" };
 
     const state = await this.save({ code: change.code, config: change.config ?? current.config }, "agent");
-    const sockets = this.ctx.getWebSockets();
-    for (const socket of sockets) send(socket, snapshotMessage(state));
-    return { status: sockets.length > 0 ? "delivered" : "saved" };
+    const delivered = broadcast(this.ctx.getWebSockets(), snapshotMessage(state));
+    return { status: delivered > 0 ? "delivered" : "saved" };
   }
 
   async read(): Promise<LiveSessionState | null> {
@@ -77,22 +76,20 @@ export class LiveSession extends DurableObject<Env> {
     }
 
     const state = await this.save(result.snapshot, "user");
-    for (const other of this.ctx.getWebSockets()) {
-      if (other !== socket) send(other, snapshotMessage(state));
-    }
+    const others = this.ctx.getWebSockets().filter((other) => other !== socket);
+    broadcast(others, snapshotMessage(state));
   }
 
   webSocketClose(socket: WebSocket, code: number, reason: string): void {
-    try {
-      socket.close(code, reason);
-    } catch {
-      // Already closed: the runtime may have answered the close handshake itself.
-    }
+    // Completes the close handshake so the socket stops counting as connected.
+    socket.close(closeCodeToEcho(code), reason);
   }
 
   async alarm(): Promise<void> {
-    for (const socket of this.ctx.getWebSockets()) endSession(socket, "expired");
+    const sockets = this.ctx.getWebSockets();
+    // Delete first: a failing socket must never keep expired data past the TTL.
     await this.ctx.storage.deleteAll();
+    for (const socket of sockets) endSession(socket, "expired");
   }
 
   private load(): Promise<StoredState | undefined> {
@@ -112,11 +109,37 @@ function snapshotMessage(state: StoredState): ServerMessage {
   return { type: "snapshot", code: state.code, config: state.config, source: state.lastEditBy };
 }
 
-function send(socket: WebSocket, message: ServerMessage): void {
-  socket.send(JSON.stringify(message));
+/** Codes that only describe a close and cannot be sent in a close frame. */
+const RESERVED_CLOSE_CODES = new Set([1005, 1006, 1015]);
+const NORMAL_CLOSE_CODE = 1000;
+
+function closeCodeToEcho(code: number): number {
+  return RESERVED_CLOSE_CODES.has(code) ? NORMAL_CLOSE_CODE : code;
+}
+
+/**
+ * Sockets can fail independently (a peer that just vanished); one broken socket must not
+ * fail the caller or stop the others. Returns whether the message was handed to the socket.
+ */
+function send(socket: WebSocket, message: ServerMessage): boolean {
+  try {
+    socket.send(JSON.stringify(message));
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** Sends to every socket and returns how many accepted the message. */
+function broadcast(sockets: WebSocket[], message: ServerMessage): number {
+  return sockets.filter((socket) => send(socket, message)).length;
 }
 
 function endSession(socket: WebSocket, reason: "expired" | "not_found"): void {
   send(socket, { type: "ended", reason });
-  socket.close(SESSION_NOT_FOUND_CLOSE_CODE, reason);
+  try {
+    socket.close(SESSION_NOT_FOUND_CLOSE_CODE, reason);
+  } catch {
+    // Same as send: a socket that is already gone needs no closing.
+  }
 }

@@ -1,6 +1,6 @@
 import { runDurableObjectAlarm, runInDurableObject } from "cloudflare:test";
 import { env, exports } from "cloudflare:workers";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { generateSessionId, type ServerMessage } from "../../src/live/protocol";
 
 const ALLOWED_ORIGIN = "https://diagramtik.vercel.app";
@@ -42,10 +42,32 @@ async function waitFor(condition: () => boolean): Promise<void> {
   throw new Error("Timed out waiting for the condition");
 }
 
-async function startedSession(code = "flowchart TD\n A") {
+async function waitForAsync(condition: () => Promise<boolean>): Promise<void> {
+  for (let attempt = 0; attempt < 100; attempt++) {
+    if (await condition()) return;
+    await new Promise((resolve) => setTimeout(resolve, 10));
+  }
+  throw new Error("Timed out waiting for the condition");
+}
+
+/** Makes the Durable Object also see a socket whose send and close always throw. */
+function withBrokenSocket(state: DurableObjectState): void {
+  const broken = {
+    send() {
+      throw new Error("socket is broken");
+    },
+    close() {
+      throw new Error("socket is broken");
+    },
+  } as unknown as WebSocket;
+  const listSockets = state.getWebSockets.bind(state);
+  vi.spyOn(state, "getWebSockets").mockImplementation((tag?: string) => [broken, ...listSockets(tag)]);
+}
+
+async function startedSession(config = "{}") {
   const id = generateSessionId();
   const stub = stubFor(id);
-  await stub.start({ code, config: "{}" });
+  await stub.start({ code: "flowchart TD\n A", config });
   return { id, stub };
 }
 
@@ -77,7 +99,7 @@ describe("LiveSession", () => {
   });
 
   it("agent update reaches the browser", async () => {
-    const { id, stub } = await startedSession();
+    const { id, stub } = await startedSession('{"theme":"dark"}');
     const connection = await connect(id);
     await waitFor(() => connection.messages.length === 1);
 
@@ -86,10 +108,10 @@ describe("LiveSession", () => {
     expect(connection.messages[1]).toEqual({
       type: "snapshot",
       code: "flowchart TD\n B",
-      config: "{}",
+      config: '{"theme":"dark"}',
       source: "agent",
     });
-    expect(await stub.read()).toMatchObject({ code: "flowchart TD\n B", config: "{}", lastEditBy: "agent" });
+    expect(await stub.read()).toMatchObject({ code: "flowchart TD\n B", config: '{"theme":"dark"}', lastEditBy: "agent" });
   });
 
   it("update without a browser is saved", async () => {
@@ -126,12 +148,43 @@ describe("LiveSession", () => {
 
     connection.socket.close(1000, "done");
     await connection.closeCode;
-    let browserConnected = true;
-    for (let attempt = 0; attempt < 100 && browserConnected; attempt++) {
-      browserConnected = (await stub.read())?.browserConnected ?? true;
-      if (browserConnected) await new Promise((resolve) => setTimeout(resolve, 10));
-    }
-    expect(browserConnected).toBe(false);
+    await waitForAsync(async () => (await stub.read())?.browserConnected === false);
+  });
+
+  it("browser disconnect without a close code is reflected in read", async () => {
+    const { id, stub } = await startedSession();
+    const connection = await connect(id);
+    await waitFor(() => connection.messages.length === 1);
+
+    connection.socket.close();
+    await connection.closeCode;
+    await waitForAsync(async () => (await stub.read())?.browserConnected === false);
+  });
+
+  it("a broken socket does not fail the agent update", async () => {
+    const { id, stub } = await startedSession();
+    const connection = await connect(id);
+    await waitFor(() => connection.messages.length === 1);
+
+    const outcome = await runInDurableObject(stub, (instance, state) => {
+      withBrokenSocket(state);
+      return instance.update({ code: "flowchart TD\n B" });
+    });
+
+    expect(outcome).toEqual({ status: "delivered" });
+    await waitFor(() => connection.messages.length === 2);
+    expect(connection.messages[1]).toMatchObject({ type: "snapshot", code: "flowchart TD\n B" });
+  });
+
+  it("a broken socket does not keep an expired session", async () => {
+    const { stub } = await startedSession();
+
+    await runInDurableObject(stub, (instance, state) => {
+      withBrokenSocket(state);
+      return instance.alarm();
+    });
+
+    expect(await stub.read()).toBeNull();
   });
 
   it("browser edit after the session expired ends with not_found", async () => {

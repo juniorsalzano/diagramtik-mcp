@@ -1,12 +1,11 @@
 import {
   DiagramLinkError,
-  MAX_CODE_BYTES,
-  MAX_CONFIG_BYTES,
   buildDiagramUrls,
   createState,
   parseDiagramUrl,
 } from "../diagram-link";
 import { DIAGRAM_TYPES, findDiagramType } from "../syntax/catalog";
+import { validateDiagramInput } from "./validation";
 
 /**
  * Pure tool handlers: validated input in, MCP tool result out.
@@ -20,28 +19,9 @@ const error = (value: string): ToolResult => ({ ...text(value), isError: true })
 
 const validIds = () => DIAGRAM_TYPES.map((type) => type.id).join(", ");
 
-function isJsonObject(value: string): boolean {
-  try {
-    const parsed: unknown = JSON.parse(value);
-    return typeof parsed === "object" && parsed !== null && !Array.isArray(parsed);
-  } catch {
-    return false;
-  }
-}
-
 export function createDiagram(input: { code: string; config?: string }): ToolResult {
-  if (input.code.trim() === "") {
-    return error("The Mermaid code is empty. Send the full diagram code.");
-  }
-  if (new TextEncoder().encode(input.code).length > MAX_CODE_BYTES) {
-    return error("The Mermaid code is larger than 50 KB. Split it into smaller diagrams.");
-  }
-  if (input.config !== undefined && new TextEncoder().encode(input.config).length > MAX_CONFIG_BYTES) {
-    return error("The config is larger than 8 KB. Send only the Mermaid options you need.");
-  }
-  if (input.config !== undefined && !isJsonObject(input.config)) {
-    return error('The config must be a JSON object, for example {"theme": "dark"}.');
-  }
+  const problem = validateDiagramInput(input.code, input.config);
+  if (problem) return error(problem);
 
   const { editUrl, viewUrl } = buildDiagramUrls(createState(input.code, input.config));
   return text(

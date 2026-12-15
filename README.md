@@ -44,6 +44,9 @@ claude mcp add --transport http diagramtik https://diagramtik-mcp.diagramtik-mcp
 | `read_diagram` | Reads the code and config from a DiagramTik or mermaid.live link |
 | `list_diagram_types` | Lists the 22 diagram types DiagramTik supports |
 | `get_syntax` | Returns an example and the common syntax pitfalls for one diagram type |
+| `start_live_session` | Starts a live session (optionally from existing code) and returns a live link to open in DiagramTik |
+| `update_live_diagram` | Replaces the diagram in a live session with the full Mermaid code; it appears in the open editor instantly |
+| `read_live_diagram` | Reads the current diagram of a live session, including your own edits, and whether your editor is open |
 
 Diagrams are never stored on the server: the whole diagram travels inside the link (`#pako:`, the same format as mermaid.live).
 
@@ -55,7 +58,17 @@ Diagrams are never stored on the server: the whole diagram travels inside the li
 - The tools are pure functions (`src/tools/handlers.ts`), so they are tested without the Workers runtime.
 - The link codec (`src/diagram-link.ts`) is tested against a link written by the published DiagramTik, byte for byte.
 
-Coming next: live sessions, where the agent draws in a DiagramTik editor you have open and sees your edits.
+- Live sessions are the one stateful part: each session is a `LiveSession` Durable Object, which holds the current diagram and the browser's WebSocket (`/sessions/<id>/ws`). The agent's tools talk to it over RPC.
+
+## Live sessions
+
+Instead of opening a new link for every change, the agent can draw in an editor you already have open:
+
+1. The agent calls `start_live_session` and gives you a live link.
+2. You open the link in DiagramTik. Every `update_live_diagram` from the agent shows up there instantly.
+3. When you edit the diagram yourself, your changes go back to the agent: `read_live_diagram` returns them, so it can build on your edits instead of overwriting them.
+
+A session expires after 2 hours. The link is the only key to the session (an unguessable random id, no login), so anyone who has it can read and change that diagram. Share it accordingly. The DiagramTik side of live sessions (the editor opening `?live=<id>`) ships together with this server.
 
 ## Run locally
 

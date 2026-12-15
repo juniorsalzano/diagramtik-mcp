@@ -1,10 +1,12 @@
 import { McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
 import packageJson from "../package.json";
+import type { LiveSessionGateway } from "./live/gateway";
+import { readLiveDiagram, startLiveSession, updateLiveDiagram } from "./tools/live-handlers";
 import { createDiagram, getSyntax, listDiagramTypes, readDiagram } from "./tools/handlers";
 
 /** Builds a fresh MCP server per request (createMcpHandler calls this factory). */
-export function createServer(): McpServer {
+export function createServer(gateway: LiveSessionGateway): McpServer {
   const server = new McpServer({ name: "diagramtik-mcp", version: packageJson.version });
 
   server.registerTool(
@@ -41,6 +43,36 @@ export function createServer(): McpServer {
       inputSchema: { type: z.string() },
     },
     async (input) => getSyntax(input),
+  );
+
+  server.registerTool(
+    "start_live_session",
+    {
+      description:
+        "Start a live session: the user opens the returned link in DiagramTik and sees every change you send instantly. Show the live link to the user and ask them to open it before drawing. To continue an existing diagram, read it with read_diagram and pass its code here.",
+      inputSchema: { code: z.string().optional(), config: z.string().optional() },
+    },
+    async (input) => startLiveSession(gateway, input),
+  );
+
+  server.registerTool(
+    "update_live_diagram",
+    {
+      description:
+        "Replace the diagram in a live session with the full Mermaid code (never a diff). Call read_live_diagram first if the user may have edited it, so you do not overwrite their changes.",
+      inputSchema: { sessionId: z.string(), code: z.string(), config: z.string().optional() },
+    },
+    async (input) => updateLiveDiagram(gateway, input),
+  );
+
+  server.registerTool(
+    "read_live_diagram",
+    {
+      description:
+        "Read the current diagram of a live session, including the user's own edits, and whether their editor is open.",
+      inputSchema: { sessionId: z.string() },
+    },
+    async (input) => readLiveDiagram(gateway, input),
   );
 
   return server;

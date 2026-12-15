@@ -14,8 +14,8 @@ import { validateDiagramInput } from "./validation";
 
 export type ToolResult = { content: { type: "text"; text: string }[]; isError?: true };
 
-const text = (value: string): ToolResult => ({ content: [{ type: "text", text: value }] });
-const error = (value: string): ToolResult => ({ ...text(value), isError: true });
+export const text = (value: string): ToolResult => ({ content: [{ type: "text", text: value }] });
+export const error = (value: string): ToolResult => ({ ...text(value), isError: true });
 
 const validIds = () => DIAGRAM_TYPES.map((type) => type.id).join(", ");
 

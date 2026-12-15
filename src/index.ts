@@ -1,14 +1,13 @@
 import { createMcpHandler } from "agents/mcp/server";
 import type { Env } from "./env";
 import { isAllowedOrigin, isValidSessionId } from "./live/protocol";
+import { createLiveSessionGateway } from "./live/gateway";
 import { createServer } from "./server";
 
 export { LiveSession } from "./live/live-session";
 
 const REPOSITORY_URL = "https://github.com/juniorsalzano/diagramtik-mcp";
 const SESSION_SOCKET_PATH = /^\/sessions\/([^/]+)\/ws$/;
-
-const mcpHandler = createMcpHandler(createServer, { route: "/mcp" });
 
 function handleSessionSocket(request: Request, env: Env, sessionId: string): Promise<Response> | Response {
   if (request.headers.get("Upgrade")?.toLowerCase() !== "websocket") {
@@ -26,7 +25,10 @@ export default {
   fetch(request, env, ctx) {
     const { pathname, origin } = new URL(request.url);
 
-    if (pathname === "/mcp") return mcpHandler(request, env, ctx);
+    if (pathname === "/mcp") {
+      const handler = createMcpHandler(() => createServer(createLiveSessionGateway(env.LIVE_SESSIONS)), { route: "/mcp" });
+      return handler(request, env, ctx);
+    }
 
     const sessionSocket = SESSION_SOCKET_PATH.exec(pathname);
     if (sessionSocket) return handleSessionSocket(request, env, sessionSocket[1]);

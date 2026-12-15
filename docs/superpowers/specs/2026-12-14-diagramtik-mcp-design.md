@@ -1,7 +1,7 @@
 # Design: DiagramTik MCP
 
 **Data:** 14/12/2026
-**Status:** aguardando aprovação do Junior
+**Status:** aprovado pelo Junior em 14/12/2026
 
 ## 1. Intenção e porquê
 

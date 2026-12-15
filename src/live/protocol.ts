@@ -75,13 +75,15 @@ export function parseClientMessage(raw: string | ArrayBuffer): ClientMessageResu
   if (typeof message !== "object" || message === null) {
     return { ok: false, error: "The message must be a JSON object." };
   }
-  const { type, code, config } = message as Record<string, unknown>;
+  const { type, code, config: rawConfig } = message as Record<string, unknown>;
   if (type !== "edit") {
     return { ok: false, error: 'Unknown message type. Expected "edit".' };
   }
-  if (typeof code !== "string" || typeof config !== "string") {
+  if (typeof code !== "string" || typeof rawConfig !== "string") {
     return { ok: false, error: "An edit needs a string code and a string config." };
   }
+  // DiagramTik treats a blank config as {}, so a person emptying the Config tab must not be rejected.
+  const config = rawConfig.trim() === "" ? "{}" : rawConfig;
 
   const limitError = validateDiagramLimits(code, config);
   if (limitError) return { ok: false, error: limitError };

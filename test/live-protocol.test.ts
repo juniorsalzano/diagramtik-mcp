@@ -65,6 +65,13 @@ describe("parseClientMessage", () => {
     });
   });
 
+  it.each(['""', '"  "'])("normalizes a blank config (%s) to {}", (blank) => {
+    expect(parseClientMessage(`{"type":"edit","code":"flowchart TD\\n A","config":${blank}}`)).toEqual({
+      ok: true,
+      snapshot: { code: "flowchart TD\n A", config: "{}" },
+    });
+  });
+
   it("accepts an ArrayBuffer", () => {
     const buffer = new TextEncoder().encode('{"type":"edit","code":"x","config":"{}"}').buffer;
     expect(parseClientMessage(buffer).ok).toBe(true);

@@ -68,7 +68,7 @@ Instead of opening a new link for every change, the agent can draw in an editor 
 2. You open the link in DiagramTik. Every `update_live_diagram` from the agent shows up there instantly.
 3. When you edit the diagram yourself, your changes go back to the agent: `read_live_diagram` returns them, so it can build on your edits instead of overwriting them.
 
-A session expires after 2 hours. The link is the only key to the session (an unguessable random id, no login), so anyone who has it can read and change that diagram. Share it accordingly. The DiagramTik side of live sessions (the editor opening `?live=<id>`) ships together with this server.
+A session expires after 2 hours without activity. The link is the only key to the session (an unguessable random id, no login), so anyone who has it can read and change that diagram. Share it accordingly. Requires the DiagramTik editor's live mode (`/edit?live=<id>`).
 
 ## Run locally
 
